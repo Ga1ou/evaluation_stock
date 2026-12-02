@@ -1,3 +1,5 @@
+![evaluation_stock 首圖](docs/banner.svg)
+
 # 股票估值 App — 安裝說明
 
 ## 檔案清單
