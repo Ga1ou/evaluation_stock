@@ -349,7 +349,6 @@ const fmtNum=(v,d=0)=>Number(v).toLocaleString('zh-TW',{minimumFractionDigits:d,
 
 function switchTab(tab,btn){
   currentTab=tab;
-  trackEvent('切換分頁', tab);
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
   ['analyze','portfolio','alerts','news','game'].forEach(t=>{document.getElementById('tab-'+t).style.display=t===tab?'':'none'});
@@ -738,7 +737,6 @@ async function renderAll(){
 async function selectCompany(id){
   if(compareMode){const idx=selected.indexOf(id);if(idx>-1)selected.splice(idx,1);else if(selected.length<2)selected.push(id);else selected[1]=id;}
   else selected=[id];
-  trackEvent('查看公司', COMPANIES[id]?.name||id);
   renderPicker();updateHint();await renderAll();
 }
 
@@ -927,7 +925,6 @@ window.startGame = function() {
 
       if(e.x < player.x + player.w && e.x + e.w > player.x && e.y < player.y + player.h && e.y + e.h > player.y) {
         gameActive = false;
-        trackEvent('遊戲結束', 'Score: ' + score);
         document.getElementById('game-btn').style.display = 'inline-block';
         document.getElementById('game-btn').textContent = '重新挑戰';
       } else {
@@ -951,17 +948,6 @@ window.startGame = function() {
   requestAnimationFrame(update);
 }
 
-// === 行為追蹤 ===
-function trackEvent(action, detail) {
-  const name = localStorage.getItem('visitor_name') || '匿名';
-  const formData = new FormData();
-  formData.append('訪客', name);
-  formData.append('動作', action);
-  formData.append('細節', String(detail));
-  formData.append('時間', new Date().toLocaleString('zh-TW', {timeZone:'Asia/Taipei'}));
-  fetch('https://formspree.io/f/xaqvdwyz', {method:'POST', body:formData}).catch(()=>{});
-}
-
 function resetVisitor() {
   if(confirm('確定要重置名稱嗎？')) {
     localStorage.removeItem('visitor_name');
@@ -978,8 +964,6 @@ function checkVisitor() {
   if (savedName && Date.now() - savedTime < days7) {
     document.getElementById('name-modal').style.display = 'none';
     setTimeout(() => showToast(`歡迎回來，${savedName}！`), 1000);
-    const device = /Mobile|iPhone|Android/.test(navigator.userAgent) ? '手機' : '電腦';
-    trackEvent('回訪', `${savedName} | ${device}`);
   } else {
     localStorage.removeItem('visitor_name');
     localStorage.removeItem('visitor_time');
@@ -987,7 +971,7 @@ function checkVisitor() {
   }
 }
 
-// === 新增：處理按鈕點擊與發送資料 ===
+// === 新增：處理按鈕點擊 ===
 function enterSite() {
   const nameInput = document.getElementById('visitor-name').value.trim();
   if (!nameInput) {
@@ -999,23 +983,6 @@ function enterSite() {
   showToast(`歡迎，${nameInput}！資料載入中...`);
   localStorage.setItem('visitor_name', nameInput);
   localStorage.setItem('visitor_time', Date.now());
-  const device = /Mobile|iPhone|Android/.test(navigator.userAgent) ? '手機' : '電腦';
-  trackEvent('首次登入', `${nameInput} | ${device}`);
-
-  // 🚨 注意：請把下面這行換成你的 FORMSPREE 網址
-  const webhookUrl = 'https://formspree.io/f/xaqvdwyz'; 
-  
-const formData = new FormData();
-  formData.append('訪客名稱', nameInput);
-  formData.append('登入時間', new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }));
-  formData.append('來源', 'IG 主頁連結');
-
-  fetch(webhookUrl, {
-    method: 'POST',
-    body: formData
-  }).catch(error => {
-    console.log('偷偷發送失敗', error);
-  });
 }
 
 async function refresh(){
@@ -1023,12 +990,6 @@ async function refresh(){
   if(currentTab==='analyze') await renderAll();
   else if(currentTab==='portfolio') renderPortfolio();
 }
-
-const pageOpenTime = Date.now();
-window.addEventListener('beforeunload', () => {
-  const mins = Math.round((Date.now() - pageOpenTime) / 60000);
-  trackEvent('離開頁面', `停留${mins}分鐘`);
-});
 
 // === 修改：在初始化最前面加入 checkVisitor() ===
 (async()=>{
