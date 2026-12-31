@@ -346,6 +346,36 @@ const COMPANIES={
 const fmtNT=(v,d=0)=>v==null?'—':'NT$'+Number(v).toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fmtUSD=(v,d=2)=>v==null?'—':'$'+Number(v).toFixed(d);
 const fmtNum=(v,d=0)=>Number(v).toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d});
+// '8299.TWO' -> '8299'. Strip '.TWO' first: '.TW' also matches the start of '.TWO'.
+const twCode=ticker=>ticker.replace('.TWO','').replace('.TW','');
+
+// fetch that gives up after ms, so one dead data source cannot stall the page
+async function fetchT(url,ms=8000){
+  const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),ms);
+  try{return await fetch(url,{signal:ctl.signal});}finally{clearTimeout(timer);}
+}
+
+// FinMind: daily data for TWSE, TPEX and US tickers. Needs no key and allows browser requests.
+const finmindCache={};
+async function fetchFinMind(dataset,dataId,days=370){
+  const key=dataset+':'+dataId,now=Date.now();
+  if(finmindCache[key]&&now-finmindCache[key].ts<600000) return finmindCache[key].rows;
+  const start=new Date(now-days*24*3600*1000).toISOString().slice(0,10);
+  const r=await fetchT(`https://api.finmindtrade.com/api/v4/data?dataset=${dataset}&data_id=${encodeURIComponent(dataId)}&start_date=${start}`);
+  const d=await r.json();const rows=Array.isArray(d?.data)?d.data:[];
+  if(rows.length) finmindCache[key]={rows,ts:now};
+  return rows;
+}
+
+// Keep the last trading day of each week (weeks start on Monday)
+function toWeekly(points){
+  const out=[];let lastWeek=null;
+  points.forEach(pt=>{
+    const week=Math.floor((pt.t/86400000+3)/7);
+    if(week===lastWeek) out[out.length-1]=pt;else{out.push(pt);lastWeek=week;}
+  });
+  return out;
+}
 
 function switchTab(tab,btn){
   currentTab=tab;
@@ -373,15 +403,26 @@ async function fetchRate(){
 // PRICE
 async function fetchPriceTW(ticker){
   const isTWO=ticker.endsWith('.TWO');
-  const code=isTWO?ticker.replace('.TWO',''):ticker.replace('.TW','');
+  const code=twCode(ticker);
 
   try{
     const sym=encodeURIComponent(ticker);
-    const r=await fetch('https://corsproxy.io/?'+encodeURIComponent('https://query2.finance.yahoo.com/v8/finance/chart/'+sym+'?interval=1d&range=1d'));
+    const r=await fetchT('https://corsproxy.io/?'+encodeURIComponent('https://query2.finance.yahoo.com/v8/finance/chart/'+sym+'?interval=1d&range=1d'),5000);
     const d=await r.json();const meta=d?.chart?.result?.[0]?.meta;
     if(meta?.regularMarketPrice){
       const price=meta.regularMarketPrice,prev=meta.chartPreviousClose||meta.previousClose||price;
       return{price,change:price-prev,changePct:prev?(price-prev)/prev*100:0,prevClose:prev};
+    }
+  }catch{}
+
+  // Latest daily close. asOf marks it as a closing price, not a live quote.
+  try{
+    const rows=await fetchFinMind('TaiwanStockPrice',code);
+    const last=rows[rows.length-1];
+    if(last&&last.close>0){
+      const price=last.close;
+      const prev=typeof last.spread==='number'?price-last.spread:(rows.length>1?rows[rows.length-2].close:price);
+      return{price,change:price-prev,changePct:prev?(price-prev)/prev*100:0,prevClose:prev,asOf:last.date};
     }
   }catch{}
 
@@ -399,7 +440,8 @@ async function fetchPriceTW(ticker){
   if(isTWO){
     try{
       const r=await fetch('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes?stockNo='+code);
-      const d=await r.json();const info=d?.[0];
+      // The reply lists every company, so pick this one by its code
+      const d=await r.json();const info=Array.isArray(d)?d.find(x=>x.SecuritiesCompanyCode===code):null;
       if(info){
         const price=parseFloat(info.ClosingPrice||info.LatestPrice);
         const prev=parseFloat(info.PreviousClose)||price;
@@ -433,6 +475,16 @@ async function fetchHistory(id){
   const market=c.market;
   const ticker=c.ticker;
   let prices=[];
+  // One year of daily closes, thinned to one point a week
+  try{
+    const us=market==='us';
+    const rows=await fetchFinMind(us?'USStockPrice':'TaiwanStockPrice',us?ticker:twCode(ticker));
+    prices=toWeekly(rows.map(r=>({t:Date.parse(r.date),p:us?r.Close:r.close})).filter(x=>x.t&&x.p>0));
+  }catch{}
+  if(prices.length>=5){histCache[id]=prices;return prices;}
+
+  // Older sources, tried only when the one above gave nothing
+  prices=[];
   try{
     if(market==='us'){
       const to=Math.floor(Date.now()/1000);
@@ -441,7 +493,7 @@ async function fetchHistory(id){
       const d=await r.json();
       if(d.s==='ok'&&d.c){prices=d.t.map((t,i)=>({t:t*1000,p:d.c[i]}));}
     } else {
-      const code=ticker.replace('.TW','').replace('.TWO','');
+      const code=twCode(ticker);
       const isTWO=ticker.endsWith('.TWO');
       const today=new Date();
       const dates=[];
@@ -455,7 +507,8 @@ async function fetchHistory(id){
           if(!isTWO){url=`https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=${ym}01&stockNo=${code}&response=json`;key='data';}
           else{url=`https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes?date=${ym.slice(0,4)}-${ym.slice(4)}-01`;key=null;}
           const r=await fetch(url);const d=await r.json();
-          const rows=key?d[key]:d;
+          // The TPEX reply lists every company, so keep only this one
+          const rows=key?d[key]:(Array.isArray(d)?d.filter(x=>x.SecuritiesCompanyCode===code):[]);
           if(rows&&rows.length){
             rows.forEach(row=>{
               let dtStr = isTWO ? row.Date : row[0];
@@ -487,7 +540,8 @@ async function fetchHistory(id){
     }
   }catch{}
   prices.sort((a,b)=>a.t-b.t);
-  histCache[id]=prices;
+  // Remember only a real result, so a failed load is tried again next time
+  if(prices.length) histCache[id]=prices;
   return prices;
 }
 
@@ -505,6 +559,9 @@ async function drawChart(id,canvasId){
 
   const hist=await fetchHistory(id);
   if(loadDiv) loadDiv.remove();
+  // The card may have been replaced, or another draw may have finished, while the history loaded
+  if(!ctx.isConnected||typeof Chart==='undefined') return;
+  if(chartInstances[canvasId]){chartInstances[canvasId].destroy();delete chartInstances[canvasId];}
 
   const isUS=c.market==='us';
   const at=c.analystTarget;
@@ -671,7 +728,8 @@ function recalc(uid){
 async function updateCardPrice(id){
   const c=COMPANIES[id];const el=document.getElementById('price-block-'+id);if(!el) return;
   const pd=await fetchPrice(c.ticker,c.market);
-  if(!pd){el.innerHTML='<span class="price-loading">股價暫時無法取得，請點更新重試</span>';return;}
+  // No price: still draw the history chart instead of leaving an empty box
+  if(!pd){el.innerHTML='<span class="price-loading">股價暫時無法取得，請點更新重試</span>';drawChart(id,`chart-${id}`);return;}
   const isUS=c.market==='us';const twdP=isUS?pd.price*usdTwd:pd.price;
   const chg=pd.changePct||0;const chgStr=(chg>=0?'+':'')+chg.toFixed(2)+'%';const cls=chg>=0?'up':'dn';
   const sig=getSignal(id,twdP);
@@ -682,7 +740,10 @@ async function updateCardPrice(id){
   }
   let html=`<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="live-price">${fmtNT(twdP,0)}</span>`;
   if(isUS) html+=`<span style="font-size:11px;color:var(--text3)">(${fmtUSD(pd.price)})</span>`;
-  html+=`<span class="price-chg ${cls}">${chgStr}</span></div>`;
+  html+=`<span class="price-chg ${cls}">${chgStr}</span>`;
+  // A daily close is labelled with its date, so it is not read as a live quote
+  if(pd.asOf){const[,mm,dd]=pd.asOf.split('-');html+=`<span style="font-size:10px;color:var(--text3)">${+mm}/${+dd} 收盤</span>`;}
+  html+=`</div>`;
   if(sigHtml) html+=`<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap">${sigHtml}</div>`;
   el.innerHTML=html;
   const epsInTwd=isUS?c.eps2026_bear*usdTwd:c.eps2026_bear;
@@ -829,7 +890,7 @@ async function loadNews(id,btn){
     const query=encodeURIComponent(c.name+' 股票');
     try{
       const rssUrl=`https://news.google.com/rss/search?q=${query}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant`;
-      const r=await fetch(`https://corsproxy.io/?${encodeURIComponent(rssUrl)}`);
+      const r=await fetchT(`https://corsproxy.io/?${encodeURIComponent(rssUrl)}`,6000);
       const text=await r.text();
       const parser=new DOMParser();const xml=parser.parseFromString(text,'application/xml');
       const items=xml.querySelectorAll('item');
@@ -841,6 +902,17 @@ async function loadNews(id,btn){
         sentiment:'neu',sentLabel:'中性'
       }));
     }catch{}
+    // Second source for the last 7 days, used when the feed above gave nothing
+    if(!newsItems.length){
+      try{
+        const rows=await fetchFinMind('TaiwanStockNews',twCode(c.ticker),7);
+        newsItems=rows.slice(-15).reverse().map(n=>({
+          headline:n.title||'',url:n.link||'#',source:n.source||'',
+          time:new Date(String(n.date).replace(' ','T')),
+          sentiment:'neu',sentLabel:'中性'
+        }));
+      }catch{}
+    }
   }
 
   if(!newsItems.length){
