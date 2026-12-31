@@ -122,7 +122,7 @@ canvas{width:100%!important}
 .target-box .tv{font-size:26px;font-weight:600;color:#fff;letter-spacing:-.8px;font-family:var(--mono)}
 .target-box .tn{font-size:10px;color:rgba(255,255,255,.4);margin-top:3px}
 /* news */
-.news-item{padding:9px 0;border-bottom:.5px solid var(--bg);cursor:pointer}
+.news-item{display:block;color:inherit;text-decoration:none;padding:9px 0;border-bottom:.5px solid var(--bg);cursor:pointer}
 .news-item:last-child{border-bottom:none}
 .news-headline{font-size:13px;font-weight:500;line-height:1.4;margin-bottom:3px}
 .news-meta{font-size:10px;color:var(--text3);display:flex;gap:8px;flex-wrap:wrap}
@@ -348,6 +348,10 @@ const COMPANIES={
 const fmtNT=(v,d=0)=>v==null?'—':'NT$'+Number(v).toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d});
 const fmtUSD=(v,d=2)=>v==null?'—':'$'+Number(v).toFixed(d);
 const fmtNum=(v,d=0)=>Number(v).toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d});
+// Text from outside (news headlines, sources) is escaped before it goes into innerHTML
+const esc=s=>String(s??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+// Only http and https links are opened
+const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:'#';
 // '8299.TWO' -> '8299'. Strip '.TWO' first: '.TW' also matches the start of '.TWO'.
 const twCode=ticker=>ticker.replace('.TWO','').replace('.TW','');
 
@@ -766,7 +770,11 @@ function renderPicker(){
   });
 }
 
+// Each call gets a number. A call that is no longer the newest stops, so a slow
+// answer for an earlier pick cannot overwrite the cards of a later one.
+let renderSeq=0;
 async function renderAll(){
+  const seq=++renderSeq;
   const grid=document.getElementById('cards-grid');
   grid.className='cards'+(selected.length>1?' dual':'');
   if(!selected.length){grid.innerHTML='<div class="empty-state"><div class="empty-icon">📊</div><div>點選上方公司開始分析</div></div>';return;}
@@ -776,6 +784,7 @@ async function renderAll(){
   for(const id of selected){
     const c=COMPANIES[id];
     const pd=await fetchPrice(c.ticker,c.market);
+    if(seq!==renderSeq) return;
     if(pd){
       const isUS=c.market==='us';
       const twdP=isUS?pd.price*usdTwd:pd.price;
@@ -923,8 +932,8 @@ async function loadNews(id,btn){
     list.innerHTML=`<div class="empty-state"><div class="empty-icon">📰</div><div style="font-size:12px">暫無新聞資料</div></div>`;return;
   }
   list.innerHTML=`<div style="padding:0 2px">`+newsItems.map(n=>{
-    const dt=n.time;const ds=`${dt.getMonth()+1}/${dt.getDate()} ${dt.getHours()}:${String(dt.getMinutes()).padStart(2,'0')}`;
-    return`<div class="news-item" onclick="window.open('${n.url}','_blank')"><div class="news-headline">${n.headline}</div><div class="news-meta"><span>${ds}</span><span>${n.source}</span><span class="news-sent ${n.sentiment}">${n.sentLabel}</span></div></div>`;
+    const dt=n.time;const ds=isNaN(dt)?'':`${dt.getMonth()+1}/${dt.getDate()} ${dt.getHours()}:${String(dt.getMinutes()).padStart(2,'0')}`;
+    return`<a class="news-item" href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener noreferrer"><div class="news-headline">${esc(n.headline)}</div><div class="news-meta"><span>${ds}</span><span>${esc(n.source)}</span><span class="news-sent ${n.sentiment}">${n.sentLabel}</span></div></a>`;
   }).join('')+'</div>';
 }
 
