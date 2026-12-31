@@ -679,6 +679,8 @@ function buildCard(id){
 
   const initEps=Math.round(epsInTwd),initPe=c.targetPe,slMax=Math.max(Math.round(epsInTwd*3),initEps+50);
   const canvasId=`chart-${id}`;
+  // Shown only for a company whose targets and 2026 EPS were rescaled in renderAll
+  const adjNote=c.adjusted?'<div class="note" style="color:var(--text2);margin:0 0 8px">目標價與 2026 預估 EPS 已依現價調整</div>':'';
 
   const div=document.createElement('div');div.className='card';
   div.innerHTML=`
@@ -704,7 +706,7 @@ function buildCard(id){
           <div class="target-bar-row"><span class="tbl">最低</span><div class="target-bar-fill"><div class="target-bar-inner" style="width:20%;background:rgba(226,75,74,.3)"></div></div><span class="tbv min">${atMin}</span></div>
         </div>
       </div>
-      <div class="rating-box">
+      ${adjNote}<div class="rating-box">
         <div class="rating-item"><div class="rating-val ${ratingCls}">${ratingLabel}</div><div class="rating-label">整體評等</div></div>
         <div class="rating-item"><div class="rating-val" style="color:var(--green)">${sbPct}%</div><div class="rating-label">強力買入佔比</div></div>
         <div class="rating-item"><div class="rating-val" style="font-size:14px">${at.strongBuy}/${at.buy}/${at.hold}/${at.sell}</div><div class="rating-label">強買/買/持有/賣</div></div>
@@ -807,6 +809,8 @@ async function renderAll(){
         
         c.eps2026_bear = c.eps2026_bear * ratio;
         c.eps2026_cons = c.eps2026_cons * ratio;
+        // Remembered so the card can say that these numbers were rescaled
+        c.adjusted = true;
       }
     }
   }
