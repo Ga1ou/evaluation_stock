@@ -2,6 +2,10 @@
 
 # 股票估值 App — 安裝說明
 
+**線上版：<https://ga1ou.github.io/evaluation_stock/>**（手機點開就能用，輸入任意名字進入）
+
+下面是「自己架一份」的步驟。只是想用的話，點上面的連結就好。
+
 ## 檔案清單
 ```
 stockapp/
@@ -27,7 +31,7 @@ stockapp/
 
 ## 第二步：填入 API Key
 
-打開 `index.html`，找到第 9 行：
+打開 `index.html`，搜尋 `FINNHUB_KEY`，會找到這一行：
 
 ```javascript
 const FINNHUB_KEY = 'YOUR_KEY_HERE';
@@ -86,9 +90,11 @@ https://你的GitHub帳號.github.io/stockapp
 
 | 功能 | 說明 |
 |------|------|
-| 即時股價 | Finnhub API，每分鐘更新一次 |
+| 股價 | 美股：Finnhub API 即時報價。台股：先試 Yahoo 即時報價，抓不到就用 FinMind 的最近收盤價（畫面會標「收盤」和日期） |
+| 走勢圖 | FinMind 一年份每日收盤價，每週取一點 |
+| 新聞 | 美股：Finnhub。台股：Google 新聞，抓不到就用 FinMind |
 | 即時匯率 | USD/TWD 自動抓取，美股一律換算台幣 |
-| 公司選擇 | NVIDIA、TSM ADR、台積電、聯發科、群聯 |
+| 公司選擇 | NVIDIA、TSM ADR、台積電、聯發科、群聯、AMD、Apple、Meta、聯電、華邦電 |
 | 對比模式 | 同時顯示兩家公司並排比較 |
 | PE 目標股價表 | PE 10/15/18/20/25/28/30 保守估算 |
 | 計算機 | EPS + PE 滑桿即時算目標股價 |
@@ -98,8 +104,10 @@ https://你的GitHub帳號.github.io/stockapp
 
 ## 注意事項
 
-- Finnhub 免費版：美股即時、台股延遲 15 分鐘
-- 免費 API 每分鐘 60 次請求，個人使用完全夠用
+- Finnhub 免費版只用在美股的即時報價和新聞，每分鐘 60 次請求，個人使用完全夠用
+- Finnhub 免費版不提供歷史走勢（`/stock/candle` 會回 403），所以走勢圖改用 FinMind
+- FinMind 不用申請 Key，沒有 Key 時每小時有請求次數上限
+- 寫在 `index.html` 裡的 API Key，任何打開網頁的人都看得到，請只放免費版的 Key
 - 所有 EPS 預估數字為法人共識保守版，僅供參考
 - **本工具不構成任何投資建議**
 
