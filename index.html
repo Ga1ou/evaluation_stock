@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="股票估值">
@@ -1072,7 +1073,9 @@ async function refresh(){
   renderPicker();
   populateStockSelects();
   await fetchRate();
-  await selectCompany('PHISON');
+  // The home-screen shortcuts in manifest.json open index.html#TSMC_TW and the like
+  const wanted=decodeURIComponent(location.hash.slice(1));
+  await selectCompany(Object.prototype.hasOwnProperty.call(COMPANIES,wanted)?wanted:'PHISON');
 })();
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>

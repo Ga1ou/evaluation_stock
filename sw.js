@@ -1,14 +1,24 @@
-const CACHE = 'stock-app-v2';
-const ASSETS = [
+// Bump this name whenever the caching rules below change.
+const CACHE = 'stock-app-v3';
+
+// The app's own files, saved at install so the page opens without a network.
+const SHELL = [
   './',
   './index.html',
   './manifest.json',
-  'https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap'
+  './icons/icon-192.png',
+  './icons/icon-512.png'
 ];
+
+// Files from other hosts that do not change: the fonts and Chart.js.
+const STATIC_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      // One file failing must not stop the install.
+      .then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {}))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -20,26 +30,44 @@ self.addEventListener('activate', e => {
   );
 });
 
-self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
+function save(request, response) {
+  const copy = response.clone();
+  caches.open(CACHE).then(c => c.put(request, copy)).catch(() => {});
+}
 
-  // Always go network for API calls (price/rate)
-  if (url.hostname === 'finnhub.io' || url.hostname.includes('jsdelivr') || url.hostname.includes('allorigins') || url.hostname.includes('yahoo')) {
-    e.respondWith(fetch(e.request).catch(() => new Response('{}', { headers: { 'Content-Type': 'application/json' } })));
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // The app's own files: network first, so a new deploy shows up on the next
+  // visit. The saved copy is used only when there is no network.
+  if (url.origin === self.location.origin) {
+    e.respondWith(
+      fetch(req).then(resp => {
+        if (resp.ok) save(req, resp);
+        return resp;
+      }).catch(() =>
+        caches.match(req).then(hit =>
+          hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())
+        )
+      )
+    );
     return;
   }
 
-  // Cache-first for static assets
-  e.respondWith(
-    caches.match(e.request).then(cached => {
-      if (cached) return cached;
-      return fetch(e.request).then(resp => {
-        if (resp.status === 200) {
-          const clone = resp.clone();
-          caches.open(CACHE).then(c => c.put(e.request, clone));
-        }
+  // Fonts and Chart.js: saved copy first.
+  if (STATIC_HOSTS.includes(url.hostname)) {
+    e.respondWith(
+      caches.match(req).then(hit => hit || fetch(req).then(resp => {
+        // "opaque" is what a plain <script> or <link> from another host returns.
+        if (resp.ok || resp.type === 'opaque') save(req, resp);
         return resp;
-      }).catch(() => caches.match('./index.html'));
-    })
-  );
+      }))
+    );
+    return;
+  }
+
+  // Everything else (prices, exchange rate, news, visitor counter) is left to
+  // the browser and is never saved. A saved price would be shown forever.
 });
