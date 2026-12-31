@@ -15,7 +15,8 @@
 :root{--bg:#f5f5f7;--surface:#fff;--surface2:#f5f5f7;--border:rgba(0,0,0,0.08);--border2:rgba(0,0,0,0.15);--text:#1d1d1f;--text2:#6e6e73;--text3:#aeaeb2;--green:#1d9e75;--green-bg:#e8f7f1;--green-text:#085041;--red:#e24b4a;--red-bg:#fef0f0;--red-text:#8b1a1a;--blue:#378add;--blue-bg:#e6f1fb;--blue-text:#0c447c;--orange:#e8a020;--orange-bg:#fef4e0;--orange-text:#7a4500;--accent:#1d1d1f;--font:'DM Sans',-apple-system,sans-serif;--mono:'DM Mono',monospace}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;font-size:14px;-webkit-font-smoothing:antialiased}
-.app{max-width:900px;margin:0 auto;padding:0 16px calc(env(safe-area-inset-bottom,0px)+32px)}
+button,input,select{font-family:inherit}
+.app{max-width:900px;margin:0 auto;padding:0 16px calc(env(safe-area-inset-bottom,0px) + 32px)}
 .nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0 12px;position:sticky;top:0;background:var(--bg);z-index:200}
 .nav-left{display:flex;align-items:center;gap:8px}
 .nav-icon{width:28px;height:28px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center}
@@ -131,8 +132,8 @@ canvas{width:100%!important}
 /* portfolio & alerts */
 .port-section{padding:16px}
 .port-add-row{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
-.port-select{flex:1;min-width:100px;padding:8px 10px;border-radius:10px;border:.5px solid var(--border2);background:var(--surface);font-size:13px;font-family:var(--font);color:var(--text);outline:none}
-.port-input{width:85px;padding:8px 10px;border-radius:10px;border:.5px solid var(--border2);background:var(--surface);font-size:13px;font-family:var(--mono);color:var(--text);outline:none}
+.port-select{flex:1;min-width:100px;padding:8px 10px;border-radius:10px;border:.5px solid var(--border2);background:var(--surface);font-size:16px;font-family:var(--font);color:var(--text);outline:none}
+.port-input{width:85px;padding:8px 10px;border-radius:10px;border:.5px solid var(--border2);background:var(--surface);font-size:16px;font-family:var(--mono);color:var(--text);outline:none}
 .port-btn{padding:8px 14px;border-radius:10px;background:var(--accent);color:#fff;border:none;font-size:13px;font-weight:500;cursor:pointer;font-family:var(--font)}
 .port-btn:active{transform:scale(.97)}
 .port-card{background:var(--surface);border-radius:12px;border:.5px solid var(--border);padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -166,8 +167,8 @@ canvas{width:100%!important}
   <div style="background:var(--surface); padding:24px; border-radius:16px; width:80%; max-width:320px; text-align:center; box-shadow:0 10px 40px rgba(0,0,0,0.5);">
     <div style="font-size:32px; margin-bottom:12px;">👋</div>
     <h3 style="margin-bottom:8px; color:var(--text);">Stock Evaluation</h3>
-    <p style="font-size:12px; color:var(--text2); margin-bottom:20px; line-height:1.5;">Please Enter Your Account:<br>Unlock the lastest Stock Evaluation</p>
-    <input type="text" id="visitor-name" placeholder="Type here" style="width:100%; padding:12px; border-radius:10px; border:1px solid var(--border2); margin-bottom:16px; font-size:14px; outline:none; text-align:center; font-family:var(--font);">
+    <p style="font-size:12px; color:var(--text2); margin-bottom:20px; line-height:1.5;">Please Enter Your Account:<br>Unlock the latest Stock Evaluation</p>
+    <input type="text" id="visitor-name" placeholder="Type here" autocomplete="off" enterkeyhint="go" onkeydown="if(event.key==='Enter')enterSite()" style="width:100%; padding:12px; border-radius:10px; border:1px solid var(--border2); margin-bottom:16px; font-size:16px; outline:none; text-align:center; font-family:var(--font);">
     <button onclick="enterSite()" style="width:100%; padding:12px; border-radius:10px; background:var(--accent); color:#fff; border:none; font-size:14px; font-weight:600; cursor:pointer;">進入系統</button>
   </div>
 </div>
@@ -617,7 +618,7 @@ async function drawChart(id,canvasId){
       },
       scales:{
         x:{grid:{display:false},ticks:{color:'#aeaeb2',font:{size:9},maxTicksLimit:8}},
-        y:{grid:{color:'rgba(0,0,0,0.04)'},ticks:{color:'#aeaeb2',font:{size:9},callback:v=>'NT$'+Math.round(v/1000)+'k'}}
+        y:{grid:{color:'rgba(0,0,0,0.04)'},ticks:{color:'#aeaeb2',font:{size:9},callback:v=>Math.abs(v)>=10000?'NT$'+Math.round(v/1000)+'k':Math.abs(v)>=1000?'NT$'+(v/1000).toFixed(1)+'k':'NT$'+Math.round(v)}}
       }
     }
   });
@@ -644,7 +645,9 @@ function buildCard(id){
   const hist=c.epsHistory||[];
   const histTwd=hist.map(h=>({...h,vt:isUS?h.v*usdTwd:h.v}));
   const maxV=Math.max(...histTwd.map(h=>Math.abs(h.vt)))*1.2||1;
-  const chartHtml=histTwd.map(h=>`<div class="eps-bc"><div class="eps-bv">${Math.abs(h.vt)<100?h.vt.toFixed(0):Math.round(h.vt/100)+'h'}</div><div class="eps-bf${h.proj?' proj':h.proj2?' proj2':''}" style="height:${(Math.max(h.vt,0)/maxV*65).toFixed(0)}px"></div><div class="eps-by">${h.yr}</div></div>`).join('');
+  // Bar label: one decimal under 10, whole numbers up to 999, then 1.2k
+  const barLabel=v=>Math.abs(v)>=1000?(v/1000).toFixed(1)+'k':Math.abs(v)>=10?String(Math.round(v)):v.toFixed(1);
+  const chartHtml=histTwd.map(h=>`<div class="eps-bc"><div class="eps-bv">${barLabel(h.vt)}</div><div class="eps-bf${h.proj?' proj':h.proj2?' proj2':''}" style="height:${(Math.max(h.vt,0)/maxV*65).toFixed(0)}px"></div><div class="eps-by">${h.yr}</div></div>`).join('');
 
   const entries=Object.entries(q.revenue||{});
   const monthHtml=entries.length&&entries.some(([,v])=>v)?'<div class="mgrid">'+entries.map(([m,v])=>`<div class="mcell"><div class="mm">${m}</div><div class="mv">${v||'—'}</div></div>`).join('')+'</div>':`<p style="font-size:12px;color:var(--text3);padding:4px 0">${q.totalLabel||'月度按季公告'}</p>`;
